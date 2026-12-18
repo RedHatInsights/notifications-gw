@@ -1034,4 +1034,46 @@ public class GwResourceTest {
         assertTrue(response.getString("details").contains("external@gmail.com"));
         assertTrue(response.getString("details").contains("recipients.internal_users.emails"));
     }
+
+    @Test
+    void testForbiddenEmailsInBothRecipientsAndInternalUsers() {
+        RestEvent event = new RestEvent();
+        event.setMetadata(new RestMetadata());
+        event.setPayload(Map.of("key", "value"));
+
+        RestInternalUsers restInternalUsers = new RestInternalUsers();
+        restInternalUsers.setEmails(List.of("internal-ext@yahoo.com", "valid@redhat.com"));
+
+        RestRecipient recipient = new RestRecipient();
+        recipient.setEmails(List.of("top-level-ext@gmail.com", "another@redhat.com"));
+        recipient.setInternalUsers(restInternalUsers);
+
+        RestAction action = new RestAction();
+        action.setBundle("my-bundle");
+        action.setApplication("my-app");
+        action.setEventType("a_type");
+        action.setOrgId("123");
+        action.setTimestamp("2020-12-18T17:04:04.417921");
+        action.setContext(emptyMap());
+        action.setEvents(List.of(event));
+        action.setRecipients(List.of(recipient));
+
+        String identity = TestHelpers.encodeIdentityInfo("test", "user");
+
+        String responseBody = given()
+                .body(action)
+                .header("x-rh-identity", identity)
+                .contentType(MediaType.APPLICATION_JSON)
+                .when().post("/notifications/")
+                .then()
+                .statusCode(400)
+                .extract().asString();
+
+        JsonObject response = new JsonObject(responseBody);
+        assertEquals("error", response.getString("result"));
+        String details = response.getString("details");
+        assertTrue(details.contains("top-level-ext@gmail.com"));
+        assertTrue(details.contains("internal-ext@yahoo.com"));
+        assertTrue(details.contains("recipients.emails and recipients.internal_users.emails fields"));
+    }
 }
