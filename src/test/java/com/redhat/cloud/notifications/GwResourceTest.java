@@ -1032,5 +1032,6 @@ public class GwResourceTest {
         JsonObject response = new JsonObject(responseBody);
         assertEquals("error", response.getString("result"));
         assertTrue(response.getString("details").contains("external@gmail.com"));
+        assertTrue(response.getString("details").contains("recipients.internal_users.emails"));
     }
 }

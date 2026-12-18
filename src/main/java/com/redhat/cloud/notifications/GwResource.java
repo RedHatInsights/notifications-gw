@@ -168,29 +168,41 @@ public class GwResource {
 
         if (internalEmailsOnly) {
             List<String> forbiddenEmails = new ArrayList<>();
+            boolean fromRecipientsEmails = false;
+            boolean fromInternalUsersEmails = false;
             if (ra.getRecipients() != null) {
                 for (RestRecipient restRecipient : ra.getRecipients()) {
                     if (restRecipient.getEmails() != null) {
                         for (String email : restRecipient.getEmails()) {
-                            if (!email.trim().toLowerCase().endsWith(REDHAT_DOMAIN)) {
+                            if (email != null && !email.trim().toLowerCase().endsWith(REDHAT_DOMAIN)) {
                                 forbiddenEmails.add(email);
+                                fromRecipientsEmails = true;
                             }
                         }
                     }
                     if (restRecipient.getInternalUsers() != null && restRecipient.getInternalUsers().getEmails() != null) {
                         for (String email : restRecipient.getInternalUsers().getEmails()) {
-                            if (!email.trim().toLowerCase().endsWith(REDHAT_DOMAIN)) {
+                            if (email != null && !email.trim().toLowerCase().endsWith(REDHAT_DOMAIN)) {
                                 forbiddenEmails.add(email);
+                                fromInternalUsersEmails = true;
                             }
                         }
                     }
                 }
             }
             if (!forbiddenEmails.isEmpty()) {
+                String fields;
+                if (fromRecipientsEmails && fromInternalUsersEmails) {
+                    fields = "recipients.emails and recipients.internal_users.emails fields";
+                } else if (fromRecipientsEmails) {
+                    fields = "recipients.emails field";
+                } else {
+                    fields = "recipients.internal_users.emails field";
+                }
                 return Response
                         .status(BAD_REQUEST)
                         .header(CONTENT_TYPE, APPLICATION_JSON)
-                        .entity(buildResponseEntity(false, "External email addresses are forbidden in the recipients.emails field: " + String.join(", ", forbiddenEmails)))
+                        .entity(buildResponseEntity(false, "External email addresses are forbidden in the " + fields + ": " + String.join(", ", forbiddenEmails)))
                         .build();
             }
         }
@@ -282,11 +294,11 @@ public class GwResource {
         List<RestRecipient> recipients = ra.getRecipients();
         if (recipients != null) {
             for (RestRecipient restRecipient : recipients) {
-                Recipient.RecipientBuilder recipientBuilder = new Recipient.RecipientBuilder()
-                        .withIgnoreUserPreferences(restRecipient.isIgnoreUserPreferences())
-                        .withOnlyAdmins(restRecipient.isOnlyAdmins())
-                        .withUsers(restRecipient.getUsers() != null ? restRecipient.getUsers() : List.of())
-                        .withEmails(restRecipient.getEmails() != null ? restRecipient.getEmails() : List.of());
+                Recipient.RecipientBuilder recipientBuilder = new Recipient.RecipientBuilder();
+                recipientBuilder.withIgnoreUserPreferences(restRecipient.isIgnoreUserPreferences());
+                recipientBuilder.withOnlyAdmins(restRecipient.isOnlyAdmins());
+                recipientBuilder.withUsers(restRecipient.getUsers() != null ? restRecipient.getUsers() : List.of());
+                recipientBuilder.withEmails(restRecipient.getEmails() != null ? restRecipient.getEmails() : List.of());
                 if (restRecipient.getInternalUsers() != null) {
                     RestInternalUsers restInternalUsers = restRecipient.getInternalUsers();
                     InternalUsers internalUsers = new InternalUsers.InternalUsersBuilder()
