@@ -53,6 +53,8 @@ import static java.util.Collections.emptyMap;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -831,5 +833,204 @@ public class GwResourceTest {
 
         assertTrue(resultMap.isEmpty());
         verify(restInternalClient, times(1)).getOrgSubscriptionsPerEventType(eq(bundle), eq(application), eq(eventTypes));
+    }
+
+    @Test
+    void testWorkspaceIdIsForwardedToKafka() {
+        UUID workspaceId = UUID.randomUUID();
+
+        RestEvent event = new RestEvent();
+        event.setMetadata(new RestMetadata());
+        event.setPayload(Map.of("key", "value"));
+
+        RestAction action = new RestAction();
+        action.setBundle("my-bundle");
+        action.setApplication("my-app");
+        action.setEventType("a_type");
+        action.setOrgId("123");
+        action.setTimestamp("2020-12-18T17:04:04.417921");
+        action.setContext(emptyMap());
+        action.setEvents(List.of(event));
+        action.setWorkspaceId(workspaceId);
+
+        String identity = TestHelpers.encodeIdentityInfo("test", "user");
+
+        String responseBody = given()
+                .body(action)
+                .header("x-rh-identity", identity)
+                .contentType(MediaType.APPLICATION_JSON)
+                .when().post("/notifications/")
+                .then()
+                .statusCode(200)
+                .extract().asString();
+
+        assertEquals("success", new JsonObject(responseBody).getString("result"));
+
+        await().atMost(Duration.ofSeconds(10L)).until(() -> inMemorySink.received().size() > 0);
+
+        Message<String> message = inMemorySink.received().get(0);
+        Map<String, Object> am = Json.decodeValue(message.getPayload(), Map.class);
+        assertEquals(workspaceId.toString(), am.get("workspace_id"));
+    }
+
+    @Test
+    void testWorkspaceIdIsOptional() {
+        RestEvent event = new RestEvent();
+        event.setMetadata(new RestMetadata());
+        event.setPayload(Map.of("key", "value"));
+
+        RestAction action = new RestAction();
+        action.setBundle("my-bundle");
+        action.setApplication("my-app");
+        action.setEventType("a_type");
+        action.setOrgId("123");
+        action.setTimestamp("2020-12-18T17:04:04.417921");
+        action.setContext(emptyMap());
+        action.setEvents(List.of(event));
+        // workspace_id intentionally not set
+
+        String identity = TestHelpers.encodeIdentityInfo("test", "user");
+
+        String responseBody = given()
+                .body(action)
+                .header("x-rh-identity", identity)
+                .contentType(MediaType.APPLICATION_JSON)
+                .when().post("/notifications/")
+                .then()
+                .statusCode(200)
+                .extract().asString();
+
+        assertEquals("success", new JsonObject(responseBody).getString("result"));
+
+        await().atMost(Duration.ofSeconds(10L)).until(() -> inMemorySink.received().size() > 0);
+
+        Message<String> message = inMemorySink.received().get(0);
+        Map<String, Object> am = Json.decodeValue(message.getPayload(), Map.class);
+        assertNull(am.get("workspace_id"));
+    }
+
+    @Test
+    void testInternalUsersInRecipientsIsForwardedToKafka() {
+        RestEvent event = new RestEvent();
+        event.setMetadata(new RestMetadata());
+        event.setPayload(Map.of("key", "value"));
+
+        RestInternalUsers restInternalUsers = new RestInternalUsers();
+        restInternalUsers.setEmails(List.of("internal@redhat.com"));
+        restInternalUsers.setUsernames(List.of("rhuser1", "rhuser2"));
+
+        RestRecipient recipient = new RestRecipient();
+        recipient.setOnlyAdmins(false);
+        recipient.setIgnoreUserPreferences(false);
+        recipient.setInternalUsers(restInternalUsers);
+
+        RestAction action = new RestAction();
+        action.setBundle("my-bundle");
+        action.setApplication("my-app");
+        action.setEventType("a_type");
+        action.setOrgId("123");
+        action.setTimestamp("2020-12-18T17:04:04.417921");
+        action.setContext(emptyMap());
+        action.setEvents(List.of(event));
+        action.setRecipients(List.of(recipient));
+
+        String identity = TestHelpers.encodeIdentityInfo("test", "user");
+
+        String responseBody = given()
+                .body(action)
+                .header("x-rh-identity", identity)
+                .contentType(MediaType.APPLICATION_JSON)
+                .when().post("/notifications/")
+                .then()
+                .statusCode(200)
+                .extract().asString();
+
+        assertEquals("success", new JsonObject(responseBody).getString("result"));
+
+        await().atMost(Duration.ofSeconds(10L)).until(() -> inMemorySink.received().size() > 0);
+
+        Message<String> message = inMemorySink.received().get(0);
+        Map<String, Object> am = Json.decodeValue(message.getPayload(), Map.class);
+        List<Map<String, Object>> recipientList = (List<Map<String, Object>>) am.get("recipients");
+        assertEquals(1, recipientList.size());
+
+        Map<String, Object> r0 = recipientList.get(0);
+        Map<String, Object> internalUsers = (Map<String, Object>) r0.get("internal_users");
+        assertNotNull(internalUsers);
+        assertEquals(List.of("internal@redhat.com"), internalUsers.get("emails"));
+        assertEquals(List.of("rhuser1", "rhuser2"), internalUsers.get("usernames"));
+    }
+
+    @Test
+    void testInternalUsersWithoutInternalUsersIsAccepted() {
+        RestEvent event = new RestEvent();
+        event.setMetadata(new RestMetadata());
+        event.setPayload(Map.of("key", "value"));
+
+        RestRecipient recipient = new RestRecipient();
+        recipient.setOnlyAdmins(false);
+        recipient.setIgnoreUserPreferences(false);
+        // internal_users intentionally not set
+
+        RestAction action = new RestAction();
+        action.setBundle("my-bundle");
+        action.setApplication("my-app");
+        action.setEventType("a_type");
+        action.setOrgId("123");
+        action.setTimestamp("2020-12-18T17:04:04.417921");
+        action.setContext(emptyMap());
+        action.setEvents(List.of(event));
+        action.setRecipients(List.of(recipient));
+
+        String identity = TestHelpers.encodeIdentityInfo("test", "user");
+
+        String responseBody = given()
+                .body(action)
+                .header("x-rh-identity", identity)
+                .contentType(MediaType.APPLICATION_JSON)
+                .when().post("/notifications/")
+                .then()
+                .statusCode(200)
+                .extract().asString();
+
+        assertEquals("success", new JsonObject(responseBody).getString("result"));
+    }
+
+    @Test
+    void testForbiddenInternalUsersEmails() {
+        RestEvent event = new RestEvent();
+        event.setMetadata(new RestMetadata());
+        event.setPayload(Map.of("key", "value"));
+
+        RestInternalUsers restInternalUsers = new RestInternalUsers();
+        restInternalUsers.setEmails(List.of("external@gmail.com", "valid@redhat.com"));
+
+        RestRecipient recipient = new RestRecipient();
+        recipient.setInternalUsers(restInternalUsers);
+
+        RestAction action = new RestAction();
+        action.setBundle("my-bundle");
+        action.setApplication("my-app");
+        action.setEventType("a_type");
+        action.setOrgId("123");
+        action.setTimestamp("2020-12-18T17:04:04.417921");
+        action.setContext(emptyMap());
+        action.setEvents(List.of(event));
+        action.setRecipients(List.of(recipient));
+
+        String identity = TestHelpers.encodeIdentityInfo("test", "user");
+
+        String responseBody = given()
+                .body(action)
+                .header("x-rh-identity", identity)
+                .contentType(MediaType.APPLICATION_JSON)
+                .when().post("/notifications/")
+                .then()
+                .statusCode(400)
+                .extract().asString();
+
+        JsonObject response = new JsonObject(responseBody);
+        assertEquals("error", response.getString("result"));
+        assertTrue(response.getString("details").contains("external@gmail.com"));
     }
 }

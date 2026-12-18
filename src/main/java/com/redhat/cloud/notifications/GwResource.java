@@ -4,6 +4,7 @@ import com.redhat.cloud.notifications.auth.RhIdPrincipal;
 import com.redhat.cloud.notifications.ingress.Action;
 import com.redhat.cloud.notifications.ingress.Context;
 import com.redhat.cloud.notifications.ingress.Event;
+import com.redhat.cloud.notifications.ingress.InternalUsers;
 import com.redhat.cloud.notifications.ingress.Metadata;
 import com.redhat.cloud.notifications.ingress.Parser;
 import com.redhat.cloud.notifications.ingress.Payload;
@@ -176,6 +177,13 @@ public class GwResource {
                             }
                         }
                     }
+                    if (restRecipient.getInternalUsers() != null && restRecipient.getInternalUsers().getEmails() != null) {
+                        for (String email : restRecipient.getInternalUsers().getEmails()) {
+                            if (!email.trim().toLowerCase().endsWith(REDHAT_DOMAIN)) {
+                                forbiddenEmails.add(email);
+                            }
+                        }
+                    }
                 }
             }
             if (!forbiddenEmails.isEmpty()) {
@@ -274,13 +282,20 @@ public class GwResource {
         List<RestRecipient> recipients = ra.getRecipients();
         if (recipients != null) {
             for (RestRecipient restRecipient : recipients) {
-                Recipient recipient = new Recipient.RecipientBuilder()
+                Recipient.RecipientBuilder recipientBuilder = new Recipient.RecipientBuilder()
                         .withIgnoreUserPreferences(restRecipient.isIgnoreUserPreferences())
                         .withOnlyAdmins(restRecipient.isOnlyAdmins())
                         .withUsers(restRecipient.getUsers() != null ? restRecipient.getUsers() : List.of())
-                        .withEmails(restRecipient.getEmails() != null ? restRecipient.getEmails() : List.of())
-                        .build();
-                recipientList.add(recipient);
+                        .withEmails(restRecipient.getEmails() != null ? restRecipient.getEmails() : List.of());
+                if (restRecipient.getInternalUsers() != null) {
+                    RestInternalUsers restInternalUsers = restRecipient.getInternalUsers();
+                    InternalUsers internalUsers = new InternalUsers.InternalUsersBuilder()
+                            .withEmails(restInternalUsers.getEmails() != null ? restInternalUsers.getEmails() : List.of())
+                            .withUsernames(restInternalUsers.getUsernames() != null ? restInternalUsers.getUsernames() : List.of())
+                            .build();
+                    recipientBuilder.withInternalUsers(internalUsers);
+                }
+                recipientList.add(recipientBuilder.build());
             }
         }
 
@@ -296,6 +311,7 @@ public class GwResource {
         builder.withSeverity(ra.severity);
         builder.withContext(contextBuilder.build());
         builder.withOrgId(ra.orgId);
+        builder.withWorkspaceId(ra.workspaceId);
         builder.withId(ra.id);
         if (ra.recipientsAuthorizationCriterion != null) {
             builder.withRecipientsAuthorizationCriterion(ra.recipientsAuthorizationCriterion);
