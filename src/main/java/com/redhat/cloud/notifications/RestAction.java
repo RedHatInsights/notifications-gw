@@ -72,6 +72,9 @@ public class RestAction {
     @JsonProperty("severity")
     public String severity;
 
+    @JsonProperty("workspace_id")
+    public UUID workspaceId;
+
     @JsonProperty("recipients_authorization_criterion")
     public RecipientsAuthorizationCriterion recipientsAuthorizationCriterion;
 
@@ -172,6 +175,14 @@ public class RestAction {
         this.recipients = recipients;
     }
 
+    public UUID getWorkspaceId() {
+        return workspaceId;
+    }
+
+    public void setWorkspaceId(UUID workspaceId) {
+        this.workspaceId = workspaceId;
+    }
+
     public RecipientsAuthorizationCriterion getRecipientsAuthorizationCriterion() {
         return recipientsAuthorizationCriterion;
     }
@@ -192,6 +203,7 @@ public class RestAction {
         json.put("accountId", this.accountId);
         json.put("orgId", this.orgId);
         json.put("severity", this.severity);
+        json.put("workspaceId", this.workspaceId);
         json.put("events", this.events);
         json.put("context", this.context);
         json.put("recipients", this.recipients);
