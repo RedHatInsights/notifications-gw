@@ -18,7 +18,7 @@
     <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
     <surefire-plugin.version>3.7.0</surefire-plugin.version>
     <testcontainers.version>1.21.4</testcontainers.version>
-    <wiremock.version>3.13.2</wiremock.version>
+    <wiremock.version>3.13.3</wiremock.version>
     <insights-notification-schemas-java.version>1.4.0</insights-notification-schemas-java.version>
     <clowder-quarkus-config-source.version>2.15.0</clowder-quarkus-config-source.version>
     <quarkus-logging-cloudwatch.version>6.16.0</quarkus-logging-cloudwatch.version>
